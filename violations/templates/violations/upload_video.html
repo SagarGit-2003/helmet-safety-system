@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video AI Inspection — Helmet Safety System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .stream-box {
+            box-shadow: 0 0 35px rgba(99, 102, 241, 0.15);
+        }
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        .pulse-live {
+            animation: pulse-dot 1.8s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <nav class="bg-slate-800/90 border-b border-slate-700/80 px-6 py-4 flex flex-col md:flex-row md:justify-between md:items-center gap-4 sticky top-0 z-30 backdrop-blur-md">
+        <div class="flex items-center space-x-3">
+            <div class="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold text-lg">
+                🎥
+            </div>
+            <div>
+                <h1 class="text-xl font-bold text-white tracking-tight">{{ org_name }}</h1>
+                <div class="flex items-center space-x-2 mt-0.5 text-xs text-slate-400">
+                    <span>Officer: <strong class="text-slate-200">{{ request.user.username }}</strong></span>
+                    <span>•</span>
+                    <span class="text-indigo-400 font-medium">Surveillance Video AI Analysis</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 text-sm">
+            <a href="{% url 'officer_dashboard' %}" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-3.5 py-1.5 rounded-lg transition text-xs">
+                ← Dashboard
+            </a>
+            <a href="{% url 'review_queue' %}" class="bg-yellow-600 hover:bg-yellow-500 text-white font-medium px-3.5 py-1.5 rounded-lg transition text-xs">
+                Review Queue
+            </a>
+            <a href="{% url 'live_monitor' %}" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-3.5 py-1.5 rounded-lg transition text-xs">
+                Live CCTV Monitor
+            </a>
+            <span class="bg-indigo-600 text-white font-medium px-3.5 py-1.5 rounded-lg text-xs shadow-md shadow-indigo-600/30 flex items-center gap-1.5">
+                <span>+ Upload Video</span>
+            </span>
+        </div>
+    </nav>
+
+    <!-- Main Workspace -->
+    <div class="max-w-7xl mx-auto p-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Left Column: Video Screen Stream (Like Live Monitor) -->
+            <div class="lg:col-span-8 space-y-4">
+                <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <h2 class="text-lg font-bold text-white">AI Detection Video Feed</h2>
+                            {% if has_video %}
+                                <span class="bg-red-500/20 border border-red-500/40 text-red-400 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full bg-red-400 pulse-live"></span>
+                                    <span>STREAMING VIDEO FILE</span>
+                                </span>
+                            {% else %}
+                                <span class="bg-slate-700 text-slate-300 text-xs font-medium px-2.5 py-1 rounded-full">
+                                    AWAITING VIDEO
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        {% if has_video and filename %}
+                            <span class="bg-slate-900/90 border border-slate-700 text-indigo-300 font-mono text-xs px-3 py-1 rounded-lg truncate max-w-[280px]">
+                                📁 {{ filename }}
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Video Container -->
+                    <div class="relative bg-black rounded-xl overflow-hidden border border-slate-700/80 stream-box min-h-[460px] flex items-center justify-center">
+                        {% if has_video %}
+                            <img src="{% url 'video_feed' %}?source={{ active_source }}" 
+                                 alt="AI Detection Video Stream Loading..." 
+                                 class="w-full h-auto max-h-[640px] object-contain">
+                        {% else %}
+                            <!-- Empty State Placeholder -->
+                            <div class="text-center p-12 max-w-md">
+                                <div class="w-20 h-20 mx-auto mb-4 rounded-2xl bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center text-4xl text-indigo-400">
+                                    📹
+                                </div>
+                                <h3 class="text-xl font-bold text-white mb-2">No Video Loaded</h3>
+                                <p class="text-slate-400 text-sm leading-relaxed mb-6">
+                                    Upload a video file (.mp4, .avi, .mkv) using the control panel on the right. The AI engine will stream the video with real-time helmet & license plate detection bounding boxes.
+                                </p>
+                                <label for="id_video_file" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-5 py-2.5 rounded-xl cursor-pointer transition shadow-lg shadow-indigo-600/20 text-sm">
+                                    <span>Choose Video to Inspect</span>
+                                </label>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Legend & Performance Bar -->
+                    <div class="mt-4 pt-3 border-t border-slate-700/60 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-3">
+                        <div class="flex items-center gap-4">
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-3 h-3 rounded bg-red-500 inline-block"></span>
+                                <span class="text-slate-300 font-medium">Without Helmet (Violation)</span>
+                            </span>
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span>
+                                <span class="text-slate-300 font-medium">With Helmet</span>
+                            </span>
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-3 h-3 rounded bg-sky-400 inline-block"></span>
+                                <span class="text-slate-300 font-medium">License Plate</span>
+                            </span>
+                        </div>
+                        <span class="text-slate-500 font-mono">
+                            ⚡ GPU Accelerated • YOLOv8 + EasyOCR
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Control Panel & Upload Form -->
+            <div class="lg:col-span-4 space-y-5">
+                <!-- Video Upload Card -->
+                <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-6 shadow-xl">
+                    <h3 class="text-base font-bold text-white mb-1 flex items-center gap-2">
+                        <span>Upload Video File</span>
+                    </h3>
+                    <p class="text-xs text-slate-400 mb-5">
+                        Upload surveillance footage to inspect riders, detect license plates, and auto-record violations.
+                    </p>
+
+                    <form method="POST" enctype="multipart/form-data" class="space-y-4">
+                        {% csrf_token %}
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-2">
+                                Select Video Source (.mp4, .avi, .mkv)
+                            </label>
+                            <div class="border-2 border-dashed border-slate-700 hover:border-indigo-500/60 rounded-xl p-4 bg-slate-900/50 transition">
+                                <input type="file" 
+                                       name="video_file" 
+                                       id="id_video_file" 
+                                       accept="video/*" 
+                                       required
+                                       class="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 file:cursor-pointer cursor-pointer">
+                            </div>
+                        </div>
+
+                        <button type="submit" 
+                                class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 px-4 rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 text-sm">
+                            <span>🚀 Upload & Play Stream</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- AI Detection Pipeline Info -->
+                <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5 shadow-xl space-y-3">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        Smart AI Pipeline
+                    </h4>
+                    <ul class="text-xs text-slate-300 space-y-2.5">
+                        <li class="flex items-start gap-2">
+                            <span class="text-indigo-400 font-bold mt-0.5">✓</span>
+                            <span><strong>Live Frame Streaming:</strong> Bounding boxes overlay helmet compliance & plate tracking.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-indigo-400 font-bold mt-0.5">✓</span>
+                            <span><strong>HSRP Rivet Filtering:</strong> Auto-removes mounting screws and normalizes plates to standard 10 characters.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-indigo-400 font-bold mt-0.5">✓</span>
+                            <span><strong>Automated Logging:</strong> Saves high-res proof snapshots and links offences to registered riders.</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Mode Switcher & Quick Navigation -->
+                <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5 shadow-xl space-y-2.5">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                        Alternative Modes
+                    </h4>
+                    <a href="{% url 'live_monitor' %}?source=0" 
+                       class="block w-full text-center bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium py-2 px-3 rounded-lg text-xs transition">
+                        📹 Switch to Live Camera Feed
+                    </a>
+                    <a href="{% url 'officer_dashboard' %}" 
+                       class="block w-full text-center bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 py-2 px-3 rounded-lg text-xs transition border border-slate-700">
+                        ← Back to Officer Dashboard
+                    </a>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+</body>
+</html>

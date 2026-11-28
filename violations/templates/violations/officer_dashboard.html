@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin & Officer Dashboard — Helmet Enforcement</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <nav class="bg-slate-800/90 border-b border-slate-700/80 px-6 py-4 flex flex-col md:flex-row md:justify-between md:items-center gap-4 sticky top-0 z-30 backdrop-blur-md">
+        <div>
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center text-purple-400 font-bold text-lg">
+                    🏢
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-white tracking-tight">{{ org_name }}</h1>
+                    <div class="flex items-center space-x-2 mt-0.5 text-xs text-slate-400">
+                        <span>Admin: <strong class="text-slate-200">{{ request.user.username }}</strong></span>
+                        <span>•</span>
+                        <!-- 1-Click Copyable Join Code -->
+                        <span class="inline-flex items-center gap-1.5 bg-blue-900/60 border border-blue-600/60 text-blue-300 font-mono px-2 py-0.5 rounded cursor-pointer hover:bg-blue-800/60 transition"
+                              onclick="copyJoinCode('{{ join_code }}')" title="Click to copy Join Code for riders">
+                            <span>Join Code:</span>
+                            <strong class="text-white">{{ join_code }}</strong>
+                            <span class="text-[10px] text-blue-400">📋</span>
+                        </span>
+                        <span id="copyToast" class="text-xs text-emerald-400 hidden">Copied!</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 text-sm">
+            <a href="{% url 'officer_dashboard' %}" class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-3.5 py-1.5 rounded-lg transition text-xs shadow-md shadow-blue-600/20">
+                Dashboard
+            </a>
+            <a href="{% url 'review_queue' %}" class="bg-yellow-600 hover:bg-yellow-500 text-white font-medium px-3.5 py-1.5 rounded-lg transition text-xs flex items-center gap-1.5 shadow-md shadow-yellow-600/20">
+                <span>Review Queue</span>
+                {% if pending_reviews > 0 %}
+                    <span class="bg-slate-900 text-yellow-300 text-[10px] px-1.5 py-0.5 rounded-full font-bold">{{ pending_reviews }}</span>
+                {% endif %}
+            </a>
+            <a href="{% url 'live_monitor' %}" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-3.5 py-1.5 rounded-lg transition text-xs">
+                Live CCTV Monitor
+            </a>
+            <a href="{% url 'upload_video' %}" class="bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-3.5 py-1.5 rounded-lg transition text-xs">
+                + Upload Video
+            </a>
+            <a href="{% url 'user_logout' %}" class="bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white px-3 py-1.5 rounded-lg transition text-xs border border-slate-700">
+                Logout
+            </a>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto p-6 space-y-6">
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="p-4 rounded-xl text-xs font-semibold 
+                    {% if message.tags == 'success' %}bg-emerald-500/20 text-emerald-300 border border-emerald-500/30
+                    {% elif message.tags == 'warning' %}bg-amber-500/20 text-amber-300 border border-amber-500/30
+                    {% else %}bg-blue-500/20 text-blue-300 border border-blue-500/30{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- Metrics Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <!-- Card 1: Violations Today -->
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-5 shadow-xl">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Violations Logged Today</p>
+                <div class="flex items-baseline justify-between mt-2">
+                    <p class="text-3xl font-bold text-white">{{ total_today|default:"0" }}</p>
+                    <span class="text-xs text-slate-400">Registered + Anon</span>
+                </div>
+            </div>
+
+            <!-- Card 2: Pending Review -->
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-5 shadow-xl">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Awaiting Verification</p>
+                <div class="flex items-baseline justify-between mt-2">
+                    <p class="text-3xl font-bold text-yellow-400">{{ pending_reviews|default:"0" }}</p>
+                    {% if pending_reviews > 0 %}
+                        <a href="{% url 'review_queue' %}" class="text-xs text-yellow-300 hover:underline">Verify Now →</a>
+                    {% else %}
+                        <span class="text-xs text-slate-500">Queue Empty</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Card 3: Monthly Fines Generated -->
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-5 shadow-xl">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Monthly Fines Generated</p>
+                <div class="flex items-baseline justify-between mt-2">
+                    <p class="text-3xl font-bold text-emerald-400">₹{{ total_fines_month|default:"0.00" }}</p>
+                    <span class="text-xs text-slate-400">This Month</span>
+                </div>
+            </div>
+
+            <!-- Card 4: Database Match Rate -->
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-5 shadow-xl">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Database Match Rate</p>
+                <div class="flex items-baseline justify-between mt-2">
+                    <p class="text-3xl font-bold text-blue-400">{{ match_rate|default:"0" }}%</p>
+                    <span class="text-xs text-slate-400">Matched to Fleet</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- RECENT VIOLATIONS TABLE WITH INSTANT FILTER TABS                -->
+        <!-- ============================================================== -->
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-6 shadow-xl">
+            <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-5">
+                <div>
+                    <h2 class="text-lg font-bold text-white">Violations Audit & Intelligence</h2>
+                    <p class="text-xs text-slate-400">Camera detections analyzed by YOLO & EasyOCR (Top-5 Frame Selection)</p>
+                </div>
+
+                <!-- Interactive Filter Tabs -->
+                <div class="flex bg-slate-900/90 p-1 rounded-xl border border-slate-700 text-xs">
+                    <button id="btn-filter-all" onclick="filterViolations('all')"
+                        class="px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow-sm">
+                        All Records ({{ total_all }})
+                    </button>
+                    <button id="btn-filter-registered" onclick="filterViolations('registered')"
+                        class="px-3 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white">
+                        Registered ({{ total_offences_count }})
+                    </button>
+                    <button id="btn-filter-anon" onclick="filterViolations('anon')"
+                        class="px-3 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white">
+                        Unregistered / Anon ({{ total_anons_count }})
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-slate-300">
+                    <thead class="bg-slate-900/80 uppercase text-[11px] text-slate-400 font-semibold border-b border-slate-700">
+                        <tr>
+                            <th class="py-3 px-4">Proof Photo</th>
+                            <th class="py-3 px-4">Plate Number</th>
+                            <th class="py-3 px-4">Classification</th>
+                            <th class="py-3 px-4">Assigned Rider / Source</th>
+                            <th class="py-3 px-4">Review Status</th>
+                            <th class="py-3 px-4">Timestamp</th>
+                            <th class="py-3 px-4 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-700/60">
+
+                        <!-- Registered Offence Rows -->
+                        {% for item in recent_offences %}
+                        <tr class="violation-row violation-registered hover:bg-slate-700/30 transition">
+                            <td class="py-3 px-4">
+                                {% if item.proof_image %}
+                                    <img src="{{ item.proof_image.url }}" 
+                                         onclick="openProofModal('{{ item.proof_image.url }}', '{{ item.vehicle.plate_number }}', 'Registered Offence #{{ item.offence_number }}')"
+                                         class="h-11 w-18 object-cover rounded-md border border-slate-600 cursor-pointer hover:opacity-80 transition hover:scale-105" alt="Proof">
+                                {% else %}
+                                    <span class="text-xs text-slate-500 italic">No Image</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 font-mono font-bold text-blue-300 tracking-wide">
+                                {{ item.vehicle.plate_number }}
+                            </td>
+                            <td class="py-3 px-4">
+                                <span class="bg-blue-900/40 border border-blue-700/60 text-blue-300 text-[11px] font-semibold px-2 py-0.5 rounded">
+                                    Registered Fleet
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 font-medium text-slate-200">
+                                👤 {{ item.user.username }}
+                            </td>
+                            <td class="py-3 px-4">
+                                <span class="px-2.5 py-1 text-xs font-semibold rounded-full 
+                                    {% if item.status == 'PENDING_REVIEW' %}bg-yellow-900/40 text-yellow-300 border border-yellow-700
+                                    {% elif item.status == 'DISMISSED' %}bg-slate-700 text-slate-400 border border-slate-600
+                                    {% elif item.status == 'UNPAID' %}bg-rose-900/40 text-rose-300 border border-rose-700
+                                    {% else %}bg-emerald-900/40 text-emerald-300 border border-emerald-700{% endif %}">
+                                    {{ item.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 text-xs text-slate-400">
+                                {{ item.created_at|date:"Y-m-d H:i:s" }}
+                            </td>
+                            <td class="py-3 px-4 text-right">
+                                <a href="{% url 'review_queue' %}" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow-sm">
+                                    Review
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+
+                        <!-- Anonymous Violations Rows -->
+                        {% for item in recent_anons %}
+                        <tr class="violation-row violation-anon hover:bg-slate-700/30 transition">
+                            <td class="py-3 px-4">
+                                {% if item.proof_image %}
+                                    <img src="{{ item.proof_image.url }}" 
+                                         onclick="openProofModal('{{ item.proof_image.url }}', '{{ item.plate_number }}', 'Anonymous / Unregistered')"
+                                         class="h-11 w-18 object-cover rounded-md border border-slate-600 cursor-pointer hover:opacity-80 transition hover:scale-105" alt="Proof">
+                                {% else %}
+                                    <span class="text-xs text-slate-500 italic">No Image</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 font-mono font-bold text-amber-300 tracking-wide">
+                                {{ item.plate_number }}
+                            </td>
+                            <td class="py-3 px-4">
+                                <span class="bg-amber-900/40 border border-amber-700/60 text-amber-300 text-[11px] font-semibold px-2 py-0.5 rounded">
+                                    Unregistered
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 text-xs text-slate-400 truncate max-w-[160px]" title="{{ item.source }}">
+                                📹 {{ item.source|default:"Live Feed" }}
+                            </td>
+                            <td class="py-3 px-4">
+                                <span class="px-2.5 py-1 text-xs font-semibold rounded-full 
+                                    {% if item.status == 'PENDING' %}bg-yellow-900/40 text-yellow-300 border border-yellow-700
+                                    {% elif item.status == 'DISMISSED' %}bg-slate-700 text-slate-400 border border-slate-600
+                                    {% else %}bg-emerald-900/40 text-emerald-300 border border-emerald-700{% endif %}">
+                                    {{ item.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 text-xs text-slate-400">
+                                {{ item.detected_at|date:"Y-m-d H:i:s" }}
+                            </td>
+                            <td class="py-3 px-4 text-right">
+                                <a href="{% url 'review_queue' %}" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow-sm">
+                                    Review & Link
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+
+                        {% if not recent_offences and not recent_anons %}
+                        <tr>
+                            <td colspan="7" class="py-12 text-center text-slate-500">
+                                No violations recorded yet. Upload a video or activate the Live CCTV Stream.
+                            </td>
+                        </tr>
+                        {% endif %}
+
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- ORGANIZATION REGISTERED RIDERS & VEHICLES DIRECTORY             -->
+        <!-- ============================================================== -->
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-6 shadow-xl">
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <h2 class="text-lg font-bold text-white">Affiliated Fleet Riders ({{ org_riders|length }})</h2>
+                    <p class="text-xs text-slate-400">Riders who joined using Organization Join Code <strong>{{ join_code }}</strong></p>
+                </div>
+                <span class="text-xs text-blue-400 bg-blue-900/40 border border-blue-700/60 px-3 py-1 rounded-lg font-semibold">
+                    Organization: {{ org_name }}
+                </span>
+            </div>
+
+            {% if org_riders %}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-slate-300">
+                        <thead class="bg-slate-900/80 uppercase text-[11px] text-slate-400 font-semibold border-b border-slate-700">
+                            <tr>
+                                <th class="py-3 px-4">Rider</th>
+                                <th class="py-3 px-4">Contact Email</th>
+                                <th class="py-3 px-4">Phone Number</th>
+                                <th class="py-3 px-4">Registered Vehicles</th>
+                                <th class="py-3 px-4">Total Offences</th>
+                                <th class="py-3 px-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-700/60">
+                            {% for profile in org_riders %}
+                            <tr class="hover:bg-slate-700/30 transition">
+                                <td class="py-3 px-4 font-semibold text-white">
+                                    👤 {{ profile.user.username }}
+                                </td>
+                                <td class="py-3 px-4 text-xs text-slate-400">
+                                    {{ profile.work_email }}
+                                </td>
+                                <td class="py-3 px-4 text-xs text-slate-400">
+                                    {{ profile.phone_number }}
+                                </td>
+                                <td class="py-3 px-4">
+                                    {% if profile.user.vehicles.all %}
+                                        <div class="flex flex-wrap gap-1.5">
+                                            {% for v in profile.user.vehicles.all %}
+                                                <span class="bg-slate-900 border border-slate-700 font-mono text-xs font-bold text-blue-300 px-2 py-0.5 rounded">
+                                                    {{ v.plate_number }}
+                                                </span>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <span class="text-xs text-slate-500 italic">No vehicles added</span>
+                                    {% endif %}
+                                </td>
+                                <td class="py-3 px-4 font-semibold text-xs">
+                                    {{ profile.user.user_offences.count }} offence(s)
+                                </td>
+                                <td class="py-3 px-4 text-right">
+                                    <button type="button" 
+                                            onclick="openDeleteModal('{{ profile.user.id }}', '{{ profile.user.username }}', '{{ profile.user.vehicles.all|length }}')"
+                                            class="bg-rose-900/40 hover:bg-rose-800/60 border border-rose-700/60 text-rose-300 hover:text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg transition inline-flex items-center gap-1.5">
+                                        <span>🗑️</span>
+                                        <span>Delete</span>
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="p-8 text-center border border-dashed border-slate-700 rounded-xl bg-slate-900/40">
+                    <p class="text-sm text-slate-400">No riders have joined this organization yet.</p>
+                    <p class="text-xs text-slate-500 mt-1">Share Join Code <strong class="text-blue-300">{{ join_code }}</strong> with your riders so they can register and link their accounts.</p>
+                </div>
+            {% endif %}
+        </div>
+
+    </div>
+
+    <!-- Proof Lightbox Modal -->
+    <div id="proofModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="closeProofModal()">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 max-w-2xl w-full" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-700">
+                <h3 id="modalTitle" class="text-sm font-bold text-white">Violation Photographic Proof</h3>
+                <button onclick="closeProofModal()" class="text-slate-400 hover:text-white text-lg font-bold px-2">&times;</button>
+            </div>
+            <div class="bg-black rounded-lg overflow-hidden flex items-center justify-center min-h-[300px]">
+                <img id="modalImg" src="" alt="Proof Snapshot" class="w-full max-h-[70vh] object-contain">
+            </div>
+            <p class="text-xs text-slate-400 text-center mt-3">Captured by AI Traffic Camera (Top Quality Frame)</p>
+        </div>
+    </div>
+
+    <!-- Delete Rider Confirmation Modal -->
+    <div id="deleteModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="closeDeleteModal()">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 max-w-md w-full shadow-2xl" onclick="event.stopPropagation()">
+            <div class="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-400 text-2xl mb-4">
+                ⚠️
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">Permanently Delete Rider?</h3>
+            <p class="text-xs text-slate-300 mb-4 leading-relaxed">
+                Are you sure you want to permanently delete rider <strong id="deleteUsername" class="text-white"></strong>?
+            </p>
+            <div class="bg-rose-950/40 border border-rose-800/60 rounded-xl p-3 mb-5 text-xs text-rose-300">
+                🚨 <strong>Warning:</strong> This will erase the user's account and <span id="deleteVehicleCount">all</span> registered vehicle(s) from the database. This action <strong>cannot be undone</strong>.
+            </div>
+            <form id="deleteRiderForm" method="POST" action="">
+                {% csrf_token %}
+                <div class="flex items-center justify-end gap-3">
+                    <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-semibold transition">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-lg shadow-rose-600/30 transition flex items-center gap-1.5">
+                        <span>Permanently Delete</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function openDeleteModal(userId, username, vehicleCount) {
+            document.getElementById('deleteUsername').innerText = username;
+            document.getElementById('deleteVehicleCount').innerText = `${vehicleCount} vehicle(s)`;
+            document.getElementById('deleteRiderForm').action = `/officer/delete-rider/${userId}/`;
+            document.getElementById('deleteModal').classList.remove('hidden');
+        }
+        function closeDeleteModal() {
+            document.getElementById('deleteModal').classList.add('hidden');
+        }
+
+        function copyJoinCode(code) {
+            navigator.clipboard.writeText(code).then(() => {
+                const toast = document.getElementById('copyToast');
+                toast.classList.remove('hidden');
+                setTimeout(() => toast.classList.add('hidden'), 2000);
+            });
+        }
+
+        function filterViolations(filterType) {
+            const allRows = document.querySelectorAll('.violation-row');
+            const btnAll = document.getElementById('btn-filter-all');
+            const btnReg = document.getElementById('btn-filter-registered');
+            const btnAnon = document.getElementById('btn-filter-anon');
+
+            // Reset buttons
+            [btnAll, btnReg, btnAnon].forEach(b => {
+                b.className = "px-3 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white";
+            });
+
+            if (filterType === 'all') {
+                allRows.forEach(row => row.classList.remove('hidden'));
+                btnAll.className = "px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow-sm";
+            } else if (filterType === 'registered') {
+                allRows.forEach(row => {
+                    if (row.classList.contains('violation-registered')) {
+                        row.classList.remove('hidden');
+                    } else {
+                        row.classList.add('hidden');
+                    }
+                });
+                btnReg.className = "px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow-sm";
+            } else if (filterType === 'anon') {
+                allRows.forEach(row => {
+                    if (row.classList.contains('violation-anon')) {
+                        row.classList.remove('hidden');
+                    } else {
+                        row.classList.add('hidden');
+                    }
+                });
+                btnAnon.className = "px-3 py-1.5 rounded-lg font-semibold transition bg-amber-600 text-white shadow-sm";
+            }
+        }
+
+        function openProofModal(imgUrl, plate, desc) {
+            document.getElementById('modalImg').src = imgUrl;
+            document.getElementById('modalTitle').innerText = `Camera Proof: ${plate} (${desc})`;
+            document.getElementById('proofModal').classList.remove('hidden');
+        }
+        function closeProofModal() {
+            document.getElementById('proofModal').classList.add('hidden');
+            document.getElementById('modalImg').src = '';
+        }
+    </script>
+
+</body>
+</html>

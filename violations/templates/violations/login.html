@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In — Helmet Safety System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+    <div class="max-w-md w-full">
+        <!-- Logo / Brand Header -->
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-600/20 border border-blue-500/30 text-blue-400 mb-3 text-2xl shadow-lg shadow-blue-500/10">
+                🛡️
+            </div>
+            <h1 class="text-2xl font-bold tracking-tight text-white">Helmet Safety System</h1>
+            <p class="text-sm text-slate-400 mt-1">Sign in to your Rider Portal or Admin Control Center</p>
+        </div>
+
+        <!-- Login Card -->
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-8 shadow-2xl backdrop-blur-xl">
+
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="mb-4 p-3 rounded-lg text-xs font-semibold 
+                        {% if message.tags == 'success' %}bg-emerald-500/20 text-emerald-300 border border-emerald-500/30
+                        {% elif message.tags == 'warning' %}bg-amber-500/20 text-amber-300 border border-amber-500/30
+                        {% else %}bg-blue-500/20 text-blue-300 border border-blue-500/30{% endif %}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {% if form.non_field_errors %}
+                <div class="mb-5 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                    {{ form.non_field_errors.0 }}
+                </div>
+            {% endif %}
+
+            <form method="POST" class="space-y-4">
+                {% csrf_token %}
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5" for="id_username">
+                        Username or Email
+                    </label>
+                    <input type="text" name="username" id="id_username" required autofocus
+                        class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                        placeholder="rider_username or name@company.com">
+                    {% if form.username.errors %}
+                        <p class="text-xs text-red-400 mt-1">{{ form.username.errors.0 }}</p>
+                    {% endif %}
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5" for="id_password">
+                        Password
+                    </label>
+                    <input type="password" name="password" id="id_password" required
+                        class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                        placeholder="••••••••••••">
+                    {% if form.password.errors %}
+                        <p class="text-xs text-red-400 mt-1">{{ form.password.errors.0 }}</p>
+                    {% endif %}
+                </div>
+
+                <div class="pt-2">
+                    <button type="submit"
+                        class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-2.5 px-4 rounded-lg shadow-lg shadow-blue-500/25 transition duration-150 text-sm">
+                        Sign In
+                    </button>
+                </div>
+            </form>
+
+            <div class="mt-6 pt-5 border-t border-slate-700/60 text-center">
+                <p class="text-xs text-slate-400">
+                    Don't have an account?
+                    <a href="{% url 'user_signup' %}" class="text-blue-400 hover:text-blue-300 font-semibold underline ml-1">
+                        Create Account
+                    </a>
+                </p>
+            </div>
+        </div>
+
+        <!-- Help hint banner -->
+        <div class="mt-4 text-center">
+            <span class="inline-block text-[11px] text-slate-400 bg-slate-800/50 border border-slate-700/50 rounded-full px-3 py-1">
+                🔒 Admins automatically route to Admin Control Center • Riders route to Rider Portal
+            </span>
+        </div>
+    </div>
+
+</body>
+</html>

@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+helmet_sys/
+*.env
+
+# Django
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+
+# Media & Uploads (exclude user uploads, keep folder structure via .gitkeep)
+media/proofs/*
+!media/proofs/.gitkeep
+media/anonymous_proofs/*
+!media/anonymous_proofs/.gitkeep
+media/temp_videos/*
+!media/temp_videos/.gitkeep
+
+# Machine Learning & Datasets
+helmet_dataset/
+runs/
+*.pt.cache
+
+# Debug files
+debug_plate_*.jpg
+debug_ocr.py
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rider Safety Portal — Helmet Enforcement System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <nav class="bg-slate-800/90 border-b border-slate-700/80 px-6 py-4 flex flex-col md:flex-row md:justify-between md:items-center gap-4 sticky top-0 z-30 backdrop-blur-md">
+        <div class="flex items-center space-x-3">
+            <div class="w-9 h-9 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold text-lg">
+                🛡️
+            </div>
+            <div>
+                <h1 class="text-lg font-bold text-white tracking-tight">Rider Safety Portal</h1>
+                <p class="text-xs text-slate-400">Personal Helmet Compliance & E-Challan History</p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-3 text-sm">
+            <span class="text-xs text-slate-300 bg-slate-900/60 border border-slate-700 px-3 py-1.5 rounded-lg">
+                👤 Rider: <strong class="text-white">{{ request.user.username }}</strong>
+            </span>
+
+            {% if request.user.is_staff or request.user.is_superuser %}
+                <a href="{% url 'officer_dashboard' %}" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow-md shadow-purple-600/20">
+                    Switch to Admin Dashboard →
+                </a>
+            {% endif %}
+
+            <a href="{% url 'add_vehicle' %}" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow-md shadow-blue-600/20">
+                + Add Vehicle
+            </a>
+
+            <a href="{% url 'user_logout' %}" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium px-3 py-1.5 rounded-lg transition">
+                Logout
+            </a>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="max-w-6xl mx-auto p-6 space-y-6">
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="p-4 rounded-xl text-xs font-semibold 
+                    {% if message.tags == 'success' %}bg-emerald-500/20 text-emerald-300 border border-emerald-500/30
+                    {% elif message.tags == 'warning' %}bg-amber-500/20 text-amber-300 border border-amber-500/30
+                    {% else %}bg-blue-500/20 text-blue-300 border border-blue-500/30{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- Metrics Overview Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-6 shadow-xl">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Recorded Violations</p>
+                <div class="flex items-baseline justify-between mt-2">
+                    <p class="text-3xl font-bold text-white">{{ total_offences }}</p>
+                    <span class="text-xs text-slate-400">lifetime across fleet</span>
+                </div>
+            </div>
+
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-6 shadow-xl">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Outstanding Fine Dues</p>
+                <div class="flex items-baseline justify-between mt-2">
+                    <p class="text-3xl font-bold {% if total_fine > 0 %}text-rose-400{% else %}text-emerald-400{% endif %}">
+                        ₹{{ total_fine }}
+                    </p>
+                    {% if total_fine > 0 %}
+                        <span class="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded font-medium">Payment Required</span>
+                    {% else %}
+                        <span class="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded font-medium">All Clear</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-6 shadow-xl">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Affiliated Organization</p>
+                <div class="flex items-center justify-between mt-2">
+                    <p class="text-xl font-bold text-blue-300 truncate">{{ organization_name }}</p>
+                    {% if organization_name == "Not Joined" %}
+                        <a href="{% url 'join_organization' %}" class="text-xs bg-blue-600/30 hover:bg-blue-600/50 border border-blue-500/40 text-blue-300 px-2.5 py-1 rounded transition font-medium">
+                            Join Org
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Registered Vehicles Summary -->
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-6 shadow-xl">
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <h2 class="text-base font-bold text-white">Your Registered Vehicles</h2>
+                    <p class="text-xs text-slate-400">Vehicles monitored by AI CCTV for helmet compliance</p>
+                </div>
+                <a href="{% url 'add_vehicle' %}" class="text-xs bg-blue-600 hover:bg-blue-500 text-white font-semibold px-3 py-1.5 rounded-lg transition shadow-sm">
+                    + Register Vehicle
+                </a>
+            </div>
+
+            {% if vehicles %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {% for vehicle in vehicles %}
+                        <div class="bg-slate-900/80 border border-slate-700/80 rounded-xl p-4 flex justify-between items-center group hover:border-slate-600 transition">
+                            <div>
+                                <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">License Plate</p>
+                                <p class="text-base font-mono font-bold text-blue-300 tracking-wide mt-0.5">{{ vehicle.plate_number }}</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs bg-slate-800 border border-slate-600 text-slate-300 px-2.5 py-1 rounded-md font-medium">
+                                    🏍️ 2-Wheeler
+                                </span>
+                                <button
+                                    onclick="openDeleteVehicleModal({{ vehicle.id }}, '{{ vehicle.plate_number }}')"
+                                    id="del-btn-{{ vehicle.id }}"
+                                    class="opacity-0 group-hover:opacity-100 focus:opacity-100 transition text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 p-1.5 rounded-lg border border-transparent hover:border-rose-500/30"
+                                    title="Remove this vehicle">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="p-6 text-center border border-dashed border-slate-700 rounded-xl bg-slate-900/40">
+                    <p class="text-sm text-slate-400">No vehicles registered yet. Register your two-wheeler plate number to view your records.</p>
+                    <a href="{% url 'add_vehicle' %}" class="inline-block mt-3 text-xs bg-blue-600 hover:bg-blue-500 text-white font-semibold px-4 py-2 rounded-lg transition">
+                        Register Your Vehicle Plate Now
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- My Offence History -->
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-6 shadow-xl">
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <h2 class="text-base font-bold text-white">Violation History & E-Challans</h2>
+                    <p class="text-xs text-slate-400">Camera detections, warnings, and fine due dates</p>
+                </div>
+                <span class="text-xs text-slate-400 bg-slate-900/60 border border-slate-700 px-2.5 py-1 rounded font-medium">
+                    Strict 4-Day Due Date Window
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-slate-300">
+                    <thead class="bg-slate-900/80 uppercase text-[11px] text-slate-400 font-semibold border-b border-slate-700">
+                        <tr>
+                            <th class="py-3 px-4">Proof Photo</th>
+                            <th class="py-3 px-4">Offence #</th>
+                            <th class="py-3 px-4">Vehicle Plate</th>
+                            <th class="py-3 px-4">Penalty Status</th>
+                            <th class="py-3 px-4">Fine Amount</th>
+                            <th class="py-3 px-4">Due Date</th>
+                            <th class="py-3 px-4">Detected Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-700/70">
+                        {% for offence in offences %}
+                        <tr class="hover:bg-slate-700/30 transition">
+                            <td class="py-3 px-4">
+                                {% if offence.proof_image %}
+                                    <img src="{{ offence.proof_image.url }}" 
+                                         onclick="openProofModal('{{ offence.proof_image.url }}', '{{ offence.vehicle.plate_number }}', '#{{ offence.offence_number }}')"
+                                         class="h-12 w-20 object-cover rounded-lg border border-slate-600 cursor-pointer hover:opacity-80 transition hover:scale-105"
+                                         title="Click to view full photographic proof" alt="Proof">
+                                {% else %}
+                                    <span class="text-xs text-slate-500 italic">No Image</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 font-semibold text-slate-200">
+                                #{{ offence.offence_number }}
+                            </td>
+                            <td class="py-3 px-4 font-mono font-bold text-blue-300 tracking-wide">
+                                {{ offence.vehicle.plate_number }}
+                            </td>
+                            <td class="py-3 px-4">
+                                <span class="px-2.5 py-1 text-xs font-semibold rounded-full 
+                                    {% if offence.status == 'WARNING_1' %}bg-amber-900/40 text-amber-300 border border-amber-700
+                                    {% elif offence.status == 'WARNING_2' %}bg-orange-900/40 text-orange-300 border border-orange-700
+                                    {% elif offence.status == 'UNPAID' %}bg-rose-900/40 text-rose-300 border border-rose-700
+                                    {% elif offence.status == 'PAID' %}bg-emerald-900/40 text-emerald-300 border border-emerald-700
+                                    {% elif offence.status == 'DISMISSED' %}bg-slate-700 text-slate-400 border border-slate-600
+                                    {% else %}bg-yellow-900/40 text-yellow-300 border border-yellow-700{% endif %}">
+                                    {{ offence.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 font-bold {% if offence.fine_amount > 0 %}text-rose-400{% else %}text-emerald-400{% endif %}">
+                                ₹{{ offence.fine_amount }}
+                            </td>
+                            <td class="py-3 px-4 text-xs font-mono text-slate-400">
+                                {{ offence.due_date|date:"Y-m-d"|default:"N/A" }}
+                            </td>
+                            <td class="py-3 px-4 text-xs text-slate-400">
+                                {{ offence.created_at|date:"Y-m-d H:i" }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="py-12 text-center text-slate-400">
+                                <div class="text-3xl mb-2">🎉</div>
+                                <p class="text-base font-semibold text-slate-300">Clean Driving Record!</p>
+                                <p class="text-xs text-slate-500 mt-1">No helmet safety violations recorded for your vehicles.</p>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Proof Lightbox Modal -->
+    <div id="proofModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="closeProofModal()">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 max-w-2xl w-full" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-700">
+                <h3 id="modalTitle" class="text-sm font-bold text-white">Violation Proof Snapshot</h3>
+                <button onclick="closeProofModal()" class="text-slate-400 hover:text-white text-lg font-bold px-2">&times;</button>
+            </div>
+            <div class="bg-black rounded-lg overflow-hidden flex items-center justify-center min-h-[300px]">
+                <img id="modalImg" src="" alt="Proof Snapshot" class="w-full max-h-[70vh] object-contain">
+            </div>
+            <p class="text-xs text-slate-400 text-center mt-3">Captured by AI Traffic Camera</p>
+        </div>
+    </div>
+
+    <!-- Delete Vehicle Confirmation Modal -->
+    <div id="deleteVehicleModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-start gap-3 mb-4">
+                <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 text-xl flex-shrink-0">🗑️</div>
+                <div>
+                    <h3 class="text-sm font-bold text-white">Remove Vehicle</h3>
+                    <p class="text-xs text-slate-400 mt-1">Are you sure you want to remove vehicle</p>
+                    <p id="deleteVehiclePlate" class="text-sm font-mono font-bold text-rose-300 mt-1"></p>
+                    <p class="text-xs text-slate-500 mt-2">This will permanently deregister it from your account. Your violation history for this vehicle will remain on record.</p>
+                </div>
+            </div>
+            <form id="deleteVehicleForm" method="POST" action="" class="flex gap-3 mt-5">
+                {% csrf_token %}
+                <button type="button" onclick="closeDeleteVehicleModal()"
+                    class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold py-2.5 rounded-lg transition">
+                    Cancel
+                </button>
+                <button type="submit"
+                    class="flex-1 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold py-2.5 rounded-lg transition shadow-lg shadow-rose-600/20">
+                    Yes, Remove Vehicle
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function openProofModal(imgUrl, plate, offenceNum) {
+            document.getElementById('modalImg').src = imgUrl;
+            document.getElementById('modalTitle').innerText = `Camera Proof for Vehicle ${plate} (${offenceNum})`;
+            document.getElementById('proofModal').classList.remove('hidden');
+        }
+        function closeProofModal() {
+            document.getElementById('proofModal').classList.add('hidden');
+            document.getElementById('modalImg').src = '';
+        }
+
+        function openDeleteVehicleModal(vehicleId, plateNumber) {
+            document.getElementById('deleteVehiclePlate').innerText = plateNumber;
+            document.getElementById('deleteVehicleForm').action = `/vehicle/delete/${vehicleId}/`;
+            document.getElementById('deleteVehicleModal').classList.remove('hidden');
+        }
+        function closeDeleteVehicleModal() {
+            document.getElementById('deleteVehicleModal').classList.add('hidden');
+        }
+        // Close modal on backdrop click
+        document.getElementById('deleteVehicleModal').addEventListener('click', function(e) {
+            if (e.target === this) closeDeleteVehicleModal();
+        });
+    </script>
+
+</body>
+</html>

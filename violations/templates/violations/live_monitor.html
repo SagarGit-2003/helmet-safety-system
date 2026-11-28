@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin AI Detection Control Center</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 16px; margin-bottom: 24px; }
+        .grid { display: grid; grid-template-columns: 1fr 340px; gap: 24px; }
+        .card { background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; }
+        .stream-container img { width: 100%; border-radius: 8px; border: 2px solid #3b82f6; background: #000; min-height: 400px; }
+        .badge { display: inline-block; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+        .badge-live { background: #ef4444; color: white; }
+        .badge-file { background: #3b82f6; color: white; }
+        .btn { display: inline-block; width: 100%; padding: 10px; background: #2563eb; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; text-align: center; text-decoration: none; box-sizing: border-box; margin-top: 10px; }
+        .btn-secondary { background: #475569; }
+        .btn:hover { opacity: 0.9; }
+        .form-group { margin-bottom: 16px; }
+        input[type="file"] { width: 100%; padding: 8px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #94a3b8; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2>AI Violation Detection Control Center</h2>
+        <div>
+            {% if is_webcam %}
+                <span class="badge badge-live">● LIVE WEBCAM FEED</span>
+            {% else %}
+                <span class="badge badge-file">📁 VIDEO FILE MODE: {{ filename }}</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="grid">
+        <!-- Main Video Stream Frame -->
+        <div class="card stream-container">
+            <img src="{% url 'video_feed' %}?source={{ active_source }}" alt="AI Detection Video Stream Loading...">
+            <p style="color: #94a3b8; font-size: 14px; margin-top: 12px; text-align: center;">
+                Processing at 30 FPS on CUDA (NVIDIA RTX 3050 Ti)
+            </p>
+        </div>
+
+        <!-- Controls Side Panel -->
+        <div class="card">
+            <h3>Source Selection</h3>
+            <hr style="border-color: #334155; margin-bottom: 20px;">
+
+            <!-- Switch to Live Webcam -->
+            <div class="form-group">
+                <label><strong>Option A: Live Stream</strong></label>
+                <a href="{% url 'live_monitor' %}?source=0" class="btn {% if not is_webcam %}btn-secondary{% endif %}">
+                    Switch to Live Camera
+                </a>
+            </div>
+
+            <br>
+
+            <!-- Upload Video File Form -->
+            <div class="form-group">
+                <label><strong>Option B: Upload Video File</strong></label>
+                <form method="POST" enctype="multipart/form-data" style="margin-top: 8px;">
+                    {% csrf_token %}
+                    <input type="file" name="video_file" accept="video/*" required>
+                    <button type="submit" class="btn">Upload & Analyze Video</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Account — Helmet Safety System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4" data-active-tab="{{ active_tab }}">
+
+    <div class="max-w-lg w-full">
+        <!-- Logo / Header -->
+        <div class="text-center mb-6">
+            <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-blue-600/20 border border-blue-500/30 text-blue-400 mb-2 text-xl shadow-lg shadow-blue-500/10">
+                🛡️
+            </div>
+            <h1 class="text-2xl font-bold tracking-tight text-white">Create an Account</h1>
+            <p class="text-sm text-slate-400 mt-1">Select your account type to register</p>
+        </div>
+
+        <!-- Role Toggle Tabs -->
+        <div class="flex bg-slate-800/80 p-1.5 rounded-xl border border-slate-700/80 mb-6 shadow-lg">
+            <button id="tab-btn-rider" type="button" onclick="switchTab('rider')"
+                class="flex-1 py-2.5 px-4 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 bg-blue-600 text-white shadow-md">
+                <span>🏍️</span>
+                <span>Rider / Vehicle Owner</span>
+            </button>
+            <button id="tab-btn-admin" type="button" onclick="switchTab('admin')"
+                class="flex-1 py-2.5 px-4 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-white">
+                <span>🏢</span>
+                <span>Organization Admin</span>
+            </button>
+        </div>
+
+        <!-- Card Container -->
+        <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-8 shadow-2xl backdrop-blur-xl">
+
+            <!-- ============================================== -->
+            <!-- TAB 1: RIDER SIGNUP FORM                       -->
+            <!-- ============================================== -->
+            <div id="tab-content-rider">
+                <div class="mb-5 pb-4 border-b border-slate-700/60">
+                    <h2 class="text-base font-bold text-white">Rider Registration</h2>
+                    <p class="text-xs text-slate-400">Track your challans, penalty escalation, due dates, and vehicle compliance.</p>
+                </div>
+
+                <form method="POST" class="space-y-4">
+                    {% csrf_token %}
+                    <input type="hidden" name="signup_type" value="rider">
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_rider_username">
+                            Username
+                        </label>
+                        <input type="text" name="username" id="id_rider_username" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                            placeholder="rider_username" value="{{ rider_form.username.value|default:'' }}">
+                        {% if rider_form.username.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ rider_form.username.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_rider_email">
+                            Email Address
+                        </label>
+                        <input type="email" name="work_email" id="id_rider_email" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                            placeholder="rider@example.com" value="{{ rider_form.work_email.value|default:'' }}">
+                        {% if rider_form.work_email.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ rider_form.work_email.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_rider_phone">
+                            Phone Number
+                        </label>
+                        <input type="text" name="phone_number" id="id_rider_phone" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                            placeholder="10-digit mobile number" value="{{ rider_form.phone_number.value|default:'' }}">
+                        {% if rider_form.phone_number.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ rider_form.phone_number.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_rider_join_code">
+                            Organization Join Code <span class="text-slate-500 font-normal lowercase">(optional)</span>
+                        </label>
+                        <input type="text" name="join_code" id="id_rider_join_code"
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 uppercase font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                            placeholder="e.g. 8-char code (can join later)" value="{{ rider_form.join_code.value|default:'' }}">
+                        {% if rider_form.join_code.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ rider_form.join_code.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_rider_password">
+                            Password
+                        </label>
+                        <input type="password" name="password" id="id_rider_password" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                            placeholder="••••••••••••">
+                        {% if rider_form.password.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ rider_form.password.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="pt-2">
+                        <button type="submit"
+                            class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-2.5 px-4 rounded-lg shadow-lg shadow-blue-500/25 transition duration-150 text-sm">
+                            Create Rider Account & Add Vehicle →
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ============================================== -->
+            <!-- TAB 2: ORGANIZATION ADMIN SIGNUP FORM          -->
+            <!-- ============================================== -->
+            <div id="tab-content-admin" class="hidden">
+                <div class="mb-5 pb-4 border-b border-slate-700/60">
+                    <h2 class="text-base font-bold text-white">Organization Admin Registration</h2>
+                    <p class="text-xs text-slate-400">Manage surveillance, monitor fleet violations, and invite riders with a unique Join Code.</p>
+                </div>
+
+                <form method="POST" class="space-y-4">
+                    {% csrf_token %}
+                    <input type="hidden" name="signup_type" value="admin">
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_admin_org_name">
+                            Organization / Company Name
+                        </label>
+                        <input type="text" name="organization_name" id="id_admin_org_name" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition"
+                            placeholder="e.g. City Surveillance Bureau or Metro Logistics" value="{{ admin_form.organization_name.value|default:'' }}">
+                        {% if admin_form.organization_name.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ admin_form.organization_name.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_admin_username">
+                            Admin Username
+                        </label>
+                        <input type="text" name="username" id="id_admin_username" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition"
+                            placeholder="admin_officer" value="{{ admin_form.username.value|default:'' }}">
+                        {% if admin_form.username.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ admin_form.username.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_admin_email">
+                            Official Work Email
+                        </label>
+                        <input type="email" name="work_email" id="id_admin_email" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition"
+                            placeholder="admin@organization.gov or corporate@fleet.com" value="{{ admin_form.work_email.value|default:'' }}">
+                        {% if admin_form.work_email.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ admin_form.work_email.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_admin_phone">
+                            Phone Number
+                        </label>
+                        <input type="text" name="phone_number" id="id_admin_phone" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition"
+                            placeholder="Contact phone" value="{{ admin_form.phone_number.value|default:'' }}">
+                        {% if admin_form.phone_number.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ admin_form.phone_number.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1" for="id_admin_password">
+                            Password
+                        </label>
+                        <input type="password" name="password" id="id_admin_password" required
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition"
+                            placeholder="••••••••••••">
+                        {% if admin_form.password.errors %}
+                            <p class="text-xs text-red-400 mt-1">{{ admin_form.password.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="pt-2">
+                        <button type="submit"
+                            class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold py-2.5 px-4 rounded-lg shadow-lg shadow-purple-500/25 transition duration-150 text-sm">
+                            Create Organization & Launch Admin Dashboard →
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Login footer link -->
+            <div class="mt-6 pt-5 border-t border-slate-700/60 text-center">
+                <p class="text-xs text-slate-400">
+                    Already registered?
+                    <a href="{% url 'user_login' %}" class="text-blue-400 hover:text-blue-300 font-semibold underline ml-1">
+                        Sign In here
+                    </a>
+                </p>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        function switchTab(role) {
+            const riderTabBtn = document.getElementById('tab-btn-rider');
+            const adminTabBtn = document.getElementById('tab-btn-admin');
+            const riderContent = document.getElementById('tab-content-rider');
+            const adminContent = document.getElementById('tab-content-admin');
+
+            if (role === 'admin') {
+                riderContent.classList.add('hidden');
+                adminContent.classList.remove('hidden');
+
+                adminTabBtn.className = "flex-1 py-2.5 px-4 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 bg-purple-600 text-white shadow-md";
+                riderTabBtn.className = "flex-1 py-2.5 px-4 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-white";
+            } else {
+                adminContent.classList.add('hidden');
+                riderContent.classList.remove('hidden');
+
+                riderTabBtn.className = "flex-1 py-2.5 px-4 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 bg-blue-600 text-white shadow-md";
+                adminTabBtn.className = "flex-1 py-2.5 px-4 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-white";
+            }
+        }
+
+        // Initialize active tab from server context if admin validation failed
+        const activeTab = document.body.dataset.activeTab;
+        if (activeTab === 'admin') {
+            switchTab('admin');
+        }
+    </script>
+
+</body>
+</html>

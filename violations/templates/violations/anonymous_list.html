@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Anonymous Violators Log</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+        h2 { border-bottom: 1px solid #334155; padding-bottom: 12px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: #1e293b; border-radius: 8px; overflow: hidden; }
+        th, td { padding: 14px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background: #334155; color: #38bdf8; }
+        img { width: 100px; border-radius: 6px; }
+        .plate-badge { background: #ef4444; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-family: monospace; }
+    </style>
+</head>
+<body>
+    <h2>Anonymous & Unregistered Violators Database</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Proof Snapshot</th>
+                <th>Detected License Plate</th>
+                <th>Date & Time</th>
+                <th>Stream Source</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in violations %}
+            <tr>
+                <td>
+                    {% if v.proof_image %}
+                        <img src="{{ v.proof_image.url }}" alt="Proof">
+                    {% else %}
+                        No Image
+                    {% endif %}
+                </td>
+                <td><span class="plate-badge">{{ v.plate_number }}</span></td>
+                <td>{{ v.detected_at|date:"Y-m-d H:i:s" }}</td>
+                <td>{{ v.source }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4" style="text-align: center; color: #94a3b8;">No unregistered violators detected yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>
