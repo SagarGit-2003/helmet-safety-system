@@ -5,7 +5,13 @@
     <title>Admin AI Detection Control Center</title>
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 16px; margin-bottom: 24px; }
+        .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid #334155; padding-bottom: 16px; margin-bottom: 24px; }
+        .header-left { display: flex; align-items: center; gap: 16px; }
+        .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .nav-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; text-decoration: none; color: #e2e8f0; background: #334155; border: 1px solid #475569; transition: background 0.15s ease, opacity 0.15s ease; }
+        .nav-btn:hover { background: #475569; }
+        .nav-btn-primary { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+        .nav-btn-primary:hover { background: #1d4ed8; }
         .grid { display: grid; grid-template-columns: 1fr 340px; gap: 24px; }
         .card { background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; }
         .stream-container img { width: 100%; border-radius: 8px; border: 2px solid #3b82f6; background: #000; min-height: 400px; }
@@ -21,13 +27,20 @@
 </head>
 <body>
     <div class="header">
-        <h2>AI Violation Detection Control Center</h2>
-        <div>
+        <div class="header-left">
+            <a href="{% url 'officer_dashboard' %}" class="nav-btn">
+                ← Back to Dashboard
+            </a>
+            <h2 style="margin: 0;">AI Violation Detection Control Center</h2>
+        </div>
+        <div class="header-actions">
             {% if is_webcam %}
                 <span class="badge badge-live">● LIVE WEBCAM FEED</span>
             {% else %}
                 <span class="badge badge-file">📁 VIDEO FILE MODE: {{ filename }}</span>
             {% endif %}
+            <a href="{% url 'review_queue' %}" class="nav-btn">Review Queue</a>
+            <a href="{% url 'upload_video' %}" class="nav-btn nav-btn-primary">+ Upload Video</a>
         </div>
     </div>
 
@@ -64,6 +77,11 @@
                     <button type="submit" class="btn">Upload & Analyze Video</button>
                 </form>
             </div>
+
+            <hr style="border-color: #334155; margin: 20px 0 12px;">
+            <a href="{% url 'officer_dashboard' %}" class="btn btn-secondary">
+                ← Back to Dashboard
+            </a>
         </div>
     </div>
 </body>

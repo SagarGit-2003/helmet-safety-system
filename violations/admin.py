@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.utils.html import format_html
-from .models import Offence, Organization, UserProfile, AnonymousViolation
+from .models import Offence, Organization, UserProfile, AnonymousViolation, AnonymousRider
 
 
 @admin.register(Organization)
@@ -48,11 +48,20 @@ class OffenceAdmin(admin.ModelAdmin):
     image_preview_large.short_description = "Full Proof Image"
 
 
+@admin.register(AnonymousRider)
+class AnonymousRiderAdmin(admin.ModelAdmin):
+    list_display = ('display_name', 'canonical_plate', 'organization', 'ocr_aliases', 'last_seen_at')
+    search_fields = ('display_name', 'canonical_plate', 'ocr_aliases', 'notes')
+    list_filter = ('organization', 'last_seen_at')
+
+
 @admin.register(AnonymousViolation)
 class AnonymousViolationAdmin(admin.ModelAdmin):
     list_display = (
         'id', 
         'plate_number', 
+        'raw_ocr_plate',
+        'anonymous_rider',
         'image_preview', 
         'status', 
         'reviewed_by', 

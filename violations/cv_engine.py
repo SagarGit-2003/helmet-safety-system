@@ -16,7 +16,12 @@ from django.utils import timezone
 
 from cv_engine.detector import HelmetDetectorService, sanitize_indian_plate
 from vehicles.models import Vehicle
-from .services import process_violation, log_anonymous_violation
+from .services import (
+    process_violation,
+    log_anonymous_violation,
+    find_best_plate_match,
+    find_matching_anonymous_rider,
+)
 
 
 # ── Lazy Singleton ──────────────────────────────────────────────────────
@@ -66,17 +71,12 @@ def is_on_cooldown(plate_text):
 
 # ── Temporal Voting & Plate Resolution ──────────────────────────────────
 
-from cv_engine.detector import HelmetDetectorService, sanitize_indian_plate, _edit_distance
 
-
-# ── Registered Fleet Smart Matcher ──────────────────────────────────────
+# ── Registered Fleet & Saved Visitor Smart Matcher ──────────────────────
 
 def find_matching_registered_vehicle(plate_candidate, organization=None):
     """
-    Matches an OCR candidate against registered vehicles using:
-      1. Exact match (case-insensitive)
-      2. High-confidence suffix match (Series + 4-digit number: e.g. 'JP2989')
-      3. Optical edit-distance match (Levenshtein distance <= 4 with prefix tolerance)
+    Matches an OCR candidate against registered vehicles using shared similarity matcher.
     """
     if not plate_candidate or plate_candidate == "UNKNOWN":
         return None
@@ -86,55 +86,12 @@ def find_matching_registered_vehicle(plate_candidate, organization=None):
     if organization:
         base_query = base_query.filter(organization=organization)
 
-    # 1. Exact match
-    exact = base_query.filter(plate_number__iexact=clean).first()
-    if exact:
-        return exact.plate_number
-
-    # 2. Suffix match (last 6 characters: series + 4 digits: e.g. "JP2989")
-    if len(clean) >= 8:
-        suffix = clean[-6:]
-        suffix_matches = list(base_query.filter(plate_number__iendswith=suffix))
-        if len(suffix_matches) == 1:
-            print(f"[SMART FLEET MATCH] Candidate '{clean}' suffix matched registered vehicle '{suffix_matches[0].plate_number}'")
-            return suffix_matches[0].plate_number
-        elif len(suffix_matches) > 1:
-            best = min(suffix_matches, key=lambda v: _edit_distance(clean, v.plate_number))
-            if _edit_distance(clean, best.plate_number) <= 4:
-                print(f"[SMART FLEET MATCH] Candidate '{clean}' matched best registered vehicle '{best.plate_number}'")
-                return best.plate_number
-
-    # 3. Overall Levenshtein distance <= 2
-    for v in base_query.all():
-        if _edit_distance(clean, v.plate_number) <= 2:
-            print(f"[SMART FLEET MATCH] Candidate '{clean}' fuzzy matched registered vehicle '{v.plate_number}'")
-            return v.plate_number
-
-    # 4. Digit-aware optical confusion correction (fixes 5<->7, 2<->7, N<->0, etc.)
-    # For candidates within edit distance 3 of a registered plate, try correcting each digit
-    # position using the digit optical confusion map to see if an exact match results.
-    DIGIT_OPTICAL_CONFUSIONS = {
-        '2': '7', '7': '2', '5': '7', '1': '7',
-        '0': '8', '8': '0', '6': '8', 'N': '0', 'M': '0',
-    }
-    for v in base_query.all():
-        reg_plate = v.plate_number
-        if abs(len(clean) - len(reg_plate)) > 1:
-            continue
-        if _edit_distance(clean, reg_plate) > 3:
-            continue
-        # Try correcting digit positions in the candidate one at a time
-        corrected = list(clean)
-        for i, ch in enumerate(corrected):
-            if ch in DIGIT_OPTICAL_CONFUSIONS:
-                alt = DIGIT_OPTICAL_CONFUSIONS[ch]
-                corrected[i] = alt
-                if ''.join(corrected) == reg_plate:
-                    corrected_str = ''.join(corrected)
-                    print(f"[DIGIT CORRECTION] Candidate '{clean}' corrected '{ch}' -> '{alt}' at pos {i} -> '{corrected_str}' matched '{reg_plate}'")
-                    return reg_plate
-                corrected[i] = ch  # revert if no match
-
+    plate_list = list(base_query.values_list('plate_number', flat=True))
+    matched = find_best_plate_match(clean, plate_list)
+    if matched:
+        if matched != clean:
+            print(f"[SMART FLEET MATCH] Candidate '{clean}' matched registered vehicle '{matched}'")
+        return matched
     return None
 
 
@@ -170,12 +127,21 @@ def perform_temporal_voting(ocr_results, organization=None):
         if matched_reg:
             return matched_reg
 
+    # 1b. Saved Anonymous Rider Check: Does any candidate match a verified visitor in DB?
+    for cand in cleaned_plates:
+        matched_anon = find_matching_anonymous_rider(cand, organization=organization)
+        if matched_anon:
+            return matched_anon.canonical_plate
+
     # 2. Exact match majority check
     counts = Counter(cleaned_plates)
     most_common_plate, freq = counts.most_common(1)[0]
     if freq >= (len(cleaned_plates) / 2):
         matched_common = find_matching_registered_vehicle(most_common_plate, organization=organization)
-        return matched_common if matched_common else most_common_plate
+        if matched_common:
+            return matched_common
+        matched_anon_common = find_matching_anonymous_rider(most_common_plate, organization=organization)
+        return matched_anon_common.canonical_plate if matched_anon_common else most_common_plate
 
     # 3. Position-wise majority vote across equal-length results
     lengths = [len(p) for p in cleaned_plates]
@@ -192,11 +158,17 @@ def perform_temporal_voting(ocr_results, organization=None):
         matched_reg = find_matching_registered_vehicle(candidate_resolved, organization=organization)
         if matched_reg:
             return matched_reg
+        matched_anon_resolved = find_matching_anonymous_rider(candidate_resolved, organization=organization)
+        if matched_anon_resolved:
+            return matched_anon_resolved.canonical_plate
         sanitized_resolved = sanitize_indian_plate(candidate_resolved)
         return sanitized_resolved if sanitized_resolved != "UNKNOWN" else candidate_resolved
 
     matched_fallback = find_matching_registered_vehicle(most_common_plate, organization=organization)
-    return matched_fallback if matched_fallback else most_common_plate
+    if matched_fallback:
+        return matched_fallback
+    matched_anon_fallback = find_matching_anonymous_rider(most_common_plate, organization=organization)
+    return matched_anon_fallback.canonical_plate if matched_anon_fallback else most_common_plate
 
 
 # ── Violation Logging ───────────────────────────────────────────────────
@@ -234,8 +206,16 @@ def _log_violation(plate_text, proof_frame, source_identifier, organization=None
         print(f"[REGISTERED VIOLATION] Logged Offence for Plate: {plate_text} (ID: {offence.id if offence else 'N/A'}) (Org: {organization.name if organization else 'Default'})")
         return offence
     else:
-        anon = log_anonymous_violation(plate_number=plate_text, proof_image=content_file, source=source_identifier, organization=organization)
-        print(f"[ANONYMOUS VIOLATION] Logged Unregistered Plate: {plate_text} (ID: {anon.id if anon else 'N/A'}) (Org: {organization.name if organization else 'Default'})")
+        matched_rider = find_matching_anonymous_rider(plate_text, organization=organization)
+        anon = log_anonymous_violation(
+            plate_number=matched_rider.canonical_plate if matched_rider else plate_text,
+            proof_image=content_file,
+            source=source_identifier,
+            organization=organization,
+            raw_ocr_plate=plate_text,
+            anonymous_rider=matched_rider,
+        )
+        print(f"[ANONYMOUS VIOLATION] Logged Unregistered Plate: {anon.plate_number if anon else plate_text} (ID: {anon.id if anon else 'N/A'}) (Org: {organization.name if organization else 'Default'})")
         return anon
 
 

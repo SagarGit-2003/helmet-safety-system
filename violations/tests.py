@@ -2,7 +2,7 @@ from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from vehicles.models import Vehicle
-from violations.models import Offence, AnonymousViolation, UserProfile, Organization
+from violations.models import Offence, AnonymousViolation, AnonymousRider, UserProfile, Organization
 from datetime import timedelta
 from django.utils import timezone
 
@@ -376,3 +376,245 @@ class HelmetSafetySystemTests(TestCase):
         self.assertEqual(sanitize_indian_plate('GJ06CDO520'), 'GJ06CD0520')
         # L in digit position -> 1
         self.assertEqual(sanitize_indian_plate('GJ06CDL520'), 'GJ06CD1520')
+
+    def test_approve_anonymous_creates_visitor_with_alias_and_auto_name(self):
+        """Verify approving an anonymous violation saves AnonymousRider as Visitor #001 and remembers OCR alias."""
+        anon = AnonymousViolation.objects.create(
+            plate_number='GJ06KE4527',
+            organization=self.org,
+            status='PENDING'
+        )
+        self.client.login(username='officer_smith', password='AdminPassword123!')
+        res = self.client.post(reverse('approve_violation', kwargs={'v_type': 'anon', 'pk': anon.id}), {
+            'corrected_plate': 'GJ06KE4577',
+            'visitor_name': '',
+            'visitor_notes': 'Red commuter bike',
+        })
+        self.assertEqual(res.status_code, 302)
+
+        anon.refresh_from_db()
+        self.assertEqual(anon.status, 'APPROVED')
+        self.assertEqual(anon.plate_number, 'GJ06KE4577')
+        self.assertEqual(anon.raw_ocr_plate, 'GJ06KE4527')
+        self.assertIsNotNone(anon.anonymous_rider)
+        self.assertEqual(anon.anonymous_rider.display_name, 'Visitor #001')
+        self.assertEqual(anon.anonymous_rider.canonical_plate, 'GJ06KE4577')
+        self.assertIn('GJ06KE4527', anon.anonymous_rider.get_aliases())
+        self.assertEqual(anon.anonymous_rider.notes, 'Red commuter bike')
+
+    def test_similarity_matching_links_repeat_anonymous_rider_and_counts_repetitions(self):
+        """Verify noisy repeat sightings match saved AnonymousRider and display repeat count in review queue."""
+        from violations.services import log_anonymous_violation, get_anonymous_repetition_info
+
+        rider = AnonymousRider.objects.create(
+            organization=self.org,
+            canonical_plate='GJ06KE4577',
+            ocr_aliases='GJ06KE4527',
+        )
+        AnonymousViolation.objects.create(
+            plate_number='GJ06KE4577',
+            raw_ocr_plate='GJ06KE4527',
+            anonymous_rider=rider,
+            organization=self.org,
+            status='APPROVED'
+        )
+
+        # New sighting arrives with noisy plate close to canonical plate (digit 7 -> 2)
+        second = log_anonymous_violation(
+            'GJ06KE4572',
+            None,
+            source='Gate Cam',
+            cooldown_seconds=0,
+            organization=self.org
+        )
+        self.assertEqual(second.anonymous_rider, rider)
+        self.assertEqual(second.plate_number, 'GJ06KE4577')
+        self.assertEqual(second.raw_ocr_plate, 'GJ06KE4572')
+
+        rep = get_anonymous_repetition_info(second, organization=self.org)
+        self.assertEqual(rep['total_count'], 2)
+        self.assertEqual(rep['prior_count'], 1)
+        self.assertEqual(rep['rider'], rider)
+
+        self.client.login(username='officer_smith', password='AdminPassword123!')
+        queue_res = self.client.get(reverse('review_queue'))
+        self.assertEqual(queue_res.status_code, 200)
+        self.assertContains(queue_res, 'Visitor #001')
+        self.assertContains(queue_res, 'Repeat Rider')
+
+    def test_retroactive_linking_and_per_org_visitor_numbering(self):
+        """Verify approving one sighting retroactively links older similar sightings and numbers per org."""
+        anon1 = AnonymousViolation.objects.create(plate_number='GJ06AB1117', organization=self.org, status='PENDING')
+        anon2 = AnonymousViolation.objects.create(plate_number='GJ06AB1112', organization=self.org, status='PENDING')
+
+        self.client.login(username='officer_smith', password='AdminPassword123!')
+        self.client.post(reverse('approve_violation', kwargs={'v_type': 'anon', 'pk': anon2.id}), {
+            'corrected_plate': 'GJ06AB1117',
+            'visitor_name': '',
+            'visitor_notes': '',
+        })
+        anon1.refresh_from_db()
+        anon2.refresh_from_db()
+        self.assertEqual(anon1.anonymous_rider, anon2.anonymous_rider)
+        self.assertEqual(anon1.plate_number, 'GJ06AB1117')
+        self.assertEqual(anon2.anonymous_rider.display_name, 'Visitor #001')
+        self.assertEqual(anon2.anonymous_rider.violation_count, 2)
+
+        # Second distinct rider in same org gets Visitor #002
+        anon3 = AnonymousViolation.objects.create(plate_number='GJ06ZZ9999', organization=self.org, status='PENDING')
+        self.client.post(reverse('approve_violation', kwargs={'v_type': 'anon', 'pk': anon3.id}), {
+            'corrected_plate': 'GJ06ZZ9999',
+        })
+        anon3.refresh_from_db()
+        self.assertEqual(anon3.anonymous_rider.display_name, 'Visitor #002')
+
+        # Other organization starts independently at Visitor #001
+        other_admin = User.objects.create_user(username='other_adm', email='oa@test.com', password='Password123!', is_staff=True)
+        other_org = Organization.objects.create(name='Other Org Test', admin=other_admin)
+        other_rider = AnonymousRider.objects.create(organization=other_org, canonical_plate='MH01AA0001')
+        self.assertEqual(other_rider.display_name, 'Visitor #001')
+
+    def test_officer_can_rename_and_delete_anonymous_rider(self):
+        """Verify officer can edit Visitor name/notes and delete visitor while keeping violation logs."""
+        rider = AnonymousRider.objects.create(organization=self.org, canonical_plate='GJ06CD0520')
+        v = AnonymousViolation.objects.create(
+            plate_number='GJ06CD0520',
+            anonymous_rider=rider,
+            organization=self.org,
+            status='APPROVED'
+        )
+        self.client.login(username='officer_smith', password='AdminPassword123!')
+
+        upd_res = self.client.post(reverse('update_anonymous_rider', kwargs={'rider_id': rider.id}), {
+            'display_name': 'Swiggy Delivery Rider',
+            'canonical_plate': 'GJ06CD0520',
+            'notes': 'Frequent campus visitor',
+        })
+        self.assertEqual(upd_res.status_code, 302)
+        rider.refresh_from_db()
+        self.assertEqual(rider.display_name, 'Swiggy Delivery Rider')
+        self.assertEqual(rider.notes, 'Frequent campus visitor')
+
+        del_res = self.client.post(reverse('delete_anonymous_rider', kwargs={'rider_id': rider.id}))
+        self.assertEqual(del_res.status_code, 302)
+        self.assertFalse(AnonymousRider.objects.filter(id=rider.id).exists())
+        v.refresh_from_db()
+        self.assertIsNone(v.anonymous_rider)
+        self.assertEqual(v.plate_number, 'GJ06CD0520')
+
+    def test_all_records_sorted_newest_first_regardless_of_type(self):
+        """Verify newest unregistered or registered violation always appears at top of All Records."""
+        older_offence = Offence.objects.create(
+            user=self.user,
+            vehicle=self.vehicle,
+            organization=self.org,
+            offence_number=1,
+            status='PENDING_REVIEW'
+        )
+        Offence.objects.filter(pk=older_offence.pk).update(created_at=timezone.now() - timedelta(minutes=10))
+
+        newer_anon = AnonymousViolation.objects.create(
+            plate_number='GJ06NEW999',
+            organization=self.org,
+            status='PENDING'
+        )
+
+        self.client.login(username='officer_smith', password='AdminPassword123!')
+        res = self.client.get(reverse('officer_dashboard'))
+        self.assertEqual(res.status_code, 200)
+
+        unified = res.context['recent_violations']
+        self.assertEqual(len(unified), 2)
+        self.assertEqual(unified[0].record_type, 'anon')
+        self.assertEqual(unified[0].id, newer_anon.id)
+        self.assertEqual(unified[1].record_type, 'offence')
+        self.assertEqual(unified[1].id, older_offence.id)
+
+        html = res.content.decode()
+        self.assertLess(html.index('GJ06NEW999'), html.index('MH12AB1234'))
+
+    def test_hide_and_restore_dashboard_records_preserves_database(self):
+        """Verify hiding single/multiple records removes them from dashboard table only, keeping DB intact."""
+        off = Offence.objects.create(
+            user=self.user,
+            vehicle=self.vehicle,
+            organization=self.org,
+            offence_number=1,
+            status='PENDING_REVIEW'
+        )
+        anon1 = AnonymousViolation.objects.create(plate_number='GJ06HIDE01', organization=self.org, status='PENDING')
+        anon2 = AnonymousViolation.objects.create(plate_number='GJ06KEEP02', organization=self.org, status='PENDING')
+
+        # Other organization record must not be affected
+        other_admin = User.objects.create_user(username='other_adm2', email='oa2@test.com', password='Password123!', is_staff=True)
+        other_org = Organization.objects.create(name='Other Org Hide Test', admin=other_admin)
+        other_anon = AnonymousViolation.objects.create(plate_number='MH01OTHER1', organization=other_org, status='PENDING')
+
+        self.client.login(username='officer_smith', password='AdminPassword123!')
+        res = self.client.post(reverse('hide_dashboard_records'), {
+            'selected_records': [f'offence:{off.id}', f'anon:{anon1.id}', f'anon:{other_anon.id}']
+        })
+        self.assertEqual(res.status_code, 302)
+
+        # DB records must still exist and metrics still count them
+        self.assertTrue(Offence.objects.filter(id=off.id).exists())
+        self.assertTrue(AnonymousViolation.objects.filter(id=anon1.id).exists())
+        other_anon.refresh_from_db()
+        self.assertFalse(other_anon.hidden_from_dashboard)
+
+        dash_res = self.client.get(reverse('officer_dashboard'))
+        self.assertEqual(dash_res.context['total_today'], 3)
+        self.assertEqual(dash_res.context['hidden_dashboard_count'], 2)
+        visible_ids = [(r.record_type, r.id) for r in dash_res.context['recent_violations']]
+        self.assertEqual(visible_ids, [('anon', anon2.id)])
+
+        # Restore hidden records
+        restore_res = self.client.post(reverse('restore_dashboard_records'))
+        self.assertEqual(restore_res.status_code, 302)
+        dash_after = self.client.get(reverse('officer_dashboard'))
+        self.assertEqual(dash_after.context['hidden_dashboard_count'], 0)
+        self.assertEqual(len(dash_after.context['recent_violations']), 3)
+
+    def test_approved_records_show_approved_status_and_keep_review_option(self):
+        """Verify approved records display Approved on dashboard and remain reviewable via review_queue."""
+        off = Offence.objects.create(
+            user=self.user,
+            vehicle=self.vehicle,
+            organization=self.org,
+            offence_number=1,
+            status='PENDING_REVIEW'
+        )
+        anon = AnonymousViolation.objects.create(
+            plate_number='GJ06AP1234',
+            organization=self.org,
+            status='PENDING'
+        )
+
+        self.client.login(username='officer_smith', password='AdminPassword123!')
+        self.client.post(reverse('approve_violation', kwargs={'v_type': 'offence', 'pk': off.id}))
+        self.client.post(reverse('approve_violation', kwargs={'v_type': 'anon', 'pk': anon.id}), {
+            'corrected_plate': 'GJ06AP1234',
+        })
+
+        dash_res = self.client.get(reverse('officer_dashboard'))
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertContains(dash_res, 'Approved')
+        self.assertContains(dash_res, f"?type=offence&id={off.id}")
+        self.assertContains(dash_res, f"?type=anon&id={anon.id}")
+
+        # Clicking Review on an already-approved record opens Selected Record Review
+        rev_off = self.client.get(reverse('review_queue'), {'type': 'offence', 'id': off.id})
+        self.assertEqual(rev_off.status_code, 200)
+        self.assertContains(rev_off, 'Selected Record Review')
+        self.assertContains(rev_off, 'Re-Confirm Approved')
+
+        rev_anon = self.client.get(reverse('review_queue'), {'type': 'anon', 'id': anon.id})
+        self.assertEqual(rev_anon.status_code, 200)
+        self.assertContains(rev_anon, 'Selected Record Review')
+        self.assertContains(rev_anon, 'Update &amp; Keep Approved')
+
+        # Approved Records tab shows both approved items
+        hist_res = self.client.get(reverse('review_queue'), {'show': 'approved'})
+        self.assertEqual(hist_res.status_code, 200)
+        self.assertContains(hist_res, 'GJ06AP1234')
+        self.assertContains(hist_res, 'MH12AB1234')
